@@ -12,7 +12,7 @@ debug = switch, false, tag = 调试日志, desc = 在 Loon 脚本日志中输出
 
 [Script]
 http-response ^https:\/\/xr-api-[a-z0-9-]+\.rayneo\.(cn|com)\/(authapi\/token\/refresh|identify\/quickLogin)(\?.*)?$ script-path = https://raw.githubusercontent.com/VanceHud/rayneo-cli/main/loon/rayneo-token-sync.js, requires-body = true, timeout = 10, argument=[{broker_url},{broker_secret},{notify},{debug}], tag = RayNeo Token Sync (Auth Response)
-http-request ^https:\/\/xr-api-[a-z0-9-]+\.rayneo\.(cn|com)\/(?!authapi\/token\/refresh|identify\/quickLogin|identify\/common\/sendVerifyCode) script-path = https://raw.githubusercontent.com/VanceHud/rayneo-cli/main/loon/rayneo-token-sync.js, timeout = 10, argument=[{broker_url},{broker_secret},{notify},{debug}], tag = RayNeo Token Sync (Header Sniff)
+http-request ^https:\/\/xr-api-[a-z0-9-]+\.rayneo\.(cn|com)\/(lifelog\/api\/|profileapi\/v1\/|identify\/(device|account)\/|clsapi\/aiTask\/|action\/api\/|summary-service\/|factsapi\/api\/|cloudapi\/) script-path = https://raw.githubusercontent.com/VanceHud/rayneo-cli/main/loon/rayneo-token-sync.js, timeout = 10, argument=[{broker_url},{broker_secret},{notify},{debug}], tag = RayNeo Token Sync (Header Sniff)
 
 [MITM]
 hostname = xr-api-p.rayneo.cn, xr-api-*.rayneo.cn, xr-api-*.rayneo.com

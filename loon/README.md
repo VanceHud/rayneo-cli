@@ -8,7 +8,7 @@
 
 - **只读镜像，绝不踢号**：
   - 仅在 `http-response` 监听 `/authapi/token/refresh` 与 `/identify/quickLogin`，只读取 `data.token` 与 `data.expiresIn`（以及脱敏账号标识），**严格忽略 `refreshToken`**。
-  - 在 `http-request` 被动读取普通接口请求头中的 `xtcl-access-token`，并在 **Loon 正则层 + JS 代码层双重排除** `/authapi/token/refresh`、`/identify/quickLogin`、`/identify/common/sendVerifyCode`（因为 `/authapi/token/refresh` 的 `xtcl-access-token` 请求头里放的是 `refreshToken`）。
+  - 在 `http-request` 仅对明确白名单的普通非流式 JSON REST 路径（`/lifelog/api/`、`/profileapi/v1/`、`/identify/device/`、`/identify/account/`、`/clsapi/aiTask/`、`/action/api/`、`/summary-service/`、`/factsapi/api/`、`/cloudapi/`）被动读取 `xtcl-access-token`；同时在 **Loon 正则层 + JS 代码层双重排除** `/authapi/token/refresh`、`/identify/quickLogin`、`/identify/common/sendVerifyCode`（避免读取请求头里的 `refreshToken`）以及 **AI 对话 / 语音 WebSocket (`/voice/v3`)、SSE 流式接口 (`/nlp/askAi`) 与 `Upgrade: websocket` / `Accept: text/event-stream` 请求**。
   - 请求头仅白名单放行 15 个设备/客户端基础头（与 `internal/har/har.go` 完全一致），绝不上传 `xtcl-*`、`Authorization`、`Cookie`、`Host`、`Accept-Encoding` 等敏感或签名头。
 - **不阻塞、不篡改 App 流量**：
   - 所有分支均包裹在 `try/catch` 中并固定调用 `$done({})` 原样放行。
@@ -106,6 +106,7 @@
 | 日志提示 `sync failed (...): The request timed out` | 手机当前网络无法连通 `broker_url`：若使用 Tailscale 内网 Broker，请确认 iOS 端 Tailscale 已连接且未被 Loon 代理规则劫持走外网代理（建议给 Broker 域名或 Tailscale 网段 `100.64.0.0/10` 配置 `DIRECT`）。 |
 | 为什么明明刷新了界面，却没有再次请求 Broker？ | 这是正常的**去重快路径**：当前 Token 和客户端头均已同步过，脚本会跳过网络请求直接 `$done({})`。当 RayNeo App 自动刷新出新 Token（约每 2 小时）或你修改了 `broker_url` 时会自动再次推送。 |
 | 为什么每次 Token 刷新会有两次上报？ | 第 1 次来自 `/authapi/token/refresh` 的 `http-response`（上报精确的 `expires_in: 7200`）；第 2 次来自随后首个业务接口的 `http-request`（补全 15 个客户端头与 `region`/`device_id`/`account_id`，不带 `expires_in` 且不重复弹通知）。之后所有请求均走 `<1ms` 快路径。 |
+| 开启插件后 App 内 AI 对话（AskAI）不可用 | 1. **先更新至最新版插件**：旧版 `http-request` 使用宽泛正则匹配了 `xr-api-*.rayneo.cn` 几乎全部路径，会误拦截 AI 对话的 WebSocket 握手（`/voice/v3`）与 SSE 流式接口（`/nlp/askAi`）。最新版已收窄为纯非流式 REST 白名单并在脚本内放行 `Upgrade: websocket` / `text/event-stream`。<br>2. **若更新后 AI 对话仍无法连接（底层 OpenSSL 证书校验限制）**：RayNeo App 默认通过原生 C++ `AIRuntime`（Boost.Asio + OpenSSL）直连 `wss://xr-api-p.rayneo.cn:443/voice/v3`，其内置了 136 张公共根证书且开启 `SSL_VERIFY_PEER`，不会信任用户安装的 Loon MITM 根证书；而普通 REST API 与 AI 对话共用 `xr-api-p.rayneo.cn:443`，TLS 握手阶段无法按路径分流。若你的 iOS 客户端版本也触发此校验，请平时关闭插件开关，仅在需要同步新 Token 时临时开启并刷新一次 App 首页（同步成功后关闭即可，已同步的 Token 在 2 小时有效期内 CLI 仍可正常使用）。 |
 
 ---
 

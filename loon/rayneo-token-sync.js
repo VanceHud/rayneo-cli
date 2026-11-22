@@ -143,8 +143,11 @@
 
   /**
    * Defense-in-depth exclusion for `http-request` header sniffing.
-   * CRITICAL: `/authapi/token/refresh` carries `refreshToken` inside the
-   * `xtcl-access-token` request header and MUST NEVER be sniffed.
+   * CRITICAL:
+   * 1. `/authapi/token/refresh` carries `refreshToken` inside the
+   *    `xtcl-access-token` request header and MUST NEVER be sniffed.
+   * 2. AI chat / voice WebSocket (`/voice/v3`) and SSE (`/nlp/askAi`) endpoints
+   *    MUST NEVER be intercepted or delayed by header sniffing.
    */
   function isExcludedSniffPath(pathname) {
     var norm = normalizePathname(pathname);
@@ -155,6 +158,36 @@
     if (norm.indexOf("/identify/common/sendverifycode") !== -1) return true;
     if (norm.indexOf("/quicklogin") !== -1) return true;
     if (/\/login(\/|$)/.test(norm)) return true;
+    // Never intercept AI chat / voice / WebSocket / SSE streaming paths
+    if (/^\/voice(\/|$)/.test(norm)) return true;
+    if (/^\/nlp(\/|$)/.test(norm)) return true;
+    if (/^\/asr(\/|$)/.test(norm)) return true;
+    if (norm.indexOf("/clsapi/aichat") !== -1) return true;
+    if (/^\/ws(\/|$)/.test(norm) || norm.indexOf("/websocket") !== -1) return true;
+    if (/(^|\/)(sse|stream)(\/|$)/.test(norm)) return true;
+    return false;
+  }
+
+  /**
+   * Defense-in-depth guard: never inspect or hold WebSocket upgrade handshakes
+   * or Server-Sent Events (SSE) streaming requests in `http-request` mode.
+   */
+  function isStreamingOrUpgradeRequest(headerMap) {
+    if (!headerMap) return false;
+    if (
+      headerMap["upgrade"] ||
+      headerMap["sec-websocket-key"] ||
+      headerMap["sec-websocket-version"]
+    ) {
+      return true;
+    }
+    var accept = headerMap["accept"];
+    if (
+      typeof accept === "string" &&
+      accept.toLowerCase().indexOf("text/event-stream") !== -1
+    ) {
+      return true;
+    }
     return false;
   }
 
@@ -862,12 +895,15 @@
       }
 
       // ---- HTTP-REQUEST MODE (passive header sniffing) ----
-      // Defense-in-depth: strictly exclude /authapi/token/refresh and login paths.
+      // Defense-in-depth: strictly exclude auth/refresh and AI chat/WS/SSE paths.
       if (isExcludedSniffPath(parsedUrl.pathname)) {
         return finish();
       }
 
       var headers = normalizeHeaders(req.headers);
+      if (isStreamingOrUpgradeRequest(headers)) {
+        return finish();
+      }
       var token = headers["xtcl-access-token"] || "";
       if (!token || token.length > MAX_TOKEN_LEN) {
         return finish();
@@ -1058,6 +1094,7 @@
       resolveConfig: resolveConfig,
       isRayNeoHost: isRayNeoHost,
       isExcludedSniffPath: isExcludedSniffPath,
+      isStreamingOrUpgradeRequest: isStreamingOrUpgradeRequest,
       isAuthIssuePath: isAuthIssuePath,
       isRefreshPath: isRefreshPath,
       normalizeHeaders: normalizeHeaders,

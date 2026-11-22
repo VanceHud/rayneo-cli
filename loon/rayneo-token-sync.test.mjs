@@ -167,6 +167,14 @@ test(".plugin URL regexes accurately match/exclude real RayNeo API paths", () =>
   const respRe = new RegExp(respMatch[1]);
   const reqRe = new RegExp(reqMatch[1]);
 
+  // Must use an explicit REST allowlist (never a catch-all negative lookahead
+  // that would also intercept /voice/v3 WebSocket or /nlp/askAi SSE streams).
+  assert.equal(
+    reqMatch[1].includes("(?!"),
+    false,
+    "http-request regex must use an explicit allowlist instead of catch-all negative lookahead"
+  );
+
   const cases = [
     {
       url: "https://xr-api-p.rayneo.cn/authapi/token/refresh",
@@ -193,13 +201,95 @@ test(".plugin URL regexes accurately match/exclude real RayNeo API paths", () =>
       expectResp: false,
       expectReq: false,
     },
+    // AI chat / voice WebSocket / SSE endpoints MUST NEVER be intercepted
+    {
+      url: "https://xr-api-p.rayneo.cn/voice/v3",
+      expectResp: false,
+      expectReq: false,
+    },
+    {
+      url: "https://xr-api-p.rayneo.cn/voice/v3?dialogId=test",
+      expectResp: false,
+      expectReq: false,
+    },
+    {
+      url: "https://xr-api-p.rayneo.cn/nlp/askAi",
+      expectResp: false,
+      expectReq: false,
+    },
+    {
+      url: "https://xr-api-p.rayneo.cn/nlp/askAi?traceId=abc",
+      expectResp: false,
+      expectReq: false,
+    },
+    {
+      url: "https://xr-api-p.rayneo.cn/nlp/rayClaw/listAppSkills",
+      expectResp: false,
+      expectReq: false,
+    },
+    {
+      url: "https://xr-api-p.rayneo.cn/clsapi/aiChat/selectPage",
+      expectResp: false,
+      expectReq: false,
+    },
+    {
+      url: "https://xr-api-p.rayneo.cn/clsapi/aiChatMsg/selectPage?chatId=123",
+      expectResp: false,
+      expectReq: false,
+    },
+    {
+      url: "https://xr-api-p.rayneo.cn/asr/api/voiceprint/registration",
+      expectResp: false,
+      expectReq: false,
+    },
+    {
+      url: "https://xr-api-p.rayneo.cn/profileapi/email/query?emailType=1",
+      expectResp: false,
+      expectReq: false,
+    },
+    // Safe non-streaming JSON REST endpoints (allowlisted)
     {
       url: "https://xr-api-p.rayneo.cn/lifelog/api/v1/events?date=2026-11-20",
       expectResp: false,
       expectReq: true,
     },
     {
+      url: "https://xr-api-p.rayneo.cn/profileapi/v1/profile/query?accountId=1",
+      expectResp: false,
+      expectReq: true,
+    },
+    {
+      url: "https://xr-api-p.rayneo.cn/identify/device/list",
+      expectResp: false,
+      expectReq: true,
+    },
+    {
+      url: "https://xr-api-p.rayneo.cn/identify/account/getStatus",
+      expectResp: false,
+      expectReq: true,
+    },
+    {
       url: "https://xr-api-p.rayneo.cn/clsapi/aiTask/v2/selectPage",
+      expectResp: false,
+      expectReq: true,
+    },
+    {
+      url: "https://xr-api-p.rayneo.cn/action/api/v2/tasks",
+      expectResp: false,
+      expectReq: true,
+    },
+    {
+      url: "https://xr-api-p.rayneo.cn/summary-service/suggest/list",
+      expectResp: false,
+      expectReq: true,
+    },
+    {
+      url: "https://xr-api-p.rayneo.cn/factsapi/api/v1/facts/list?status=1",
+      expectResp: false,
+      expectReq: true,
+    },
+    {
+      url: "https://xr-api-p.rayneo.cn/cloudapi/cloudConfig/getConfigInfo",
       expectResp: false,
       expectReq: true,
     },
@@ -322,6 +412,14 @@ test("SECURITY: http-request JS defense-in-depth blocks /authapi/token/refresh a
     "https://xr-api-p.rayneo.cn/identify/quickLogin",
     "https://xr-api-p.rayneo.cn/identify/common/sendVerifyCode",
     "https://xr-api-p.rayneo.cn/identify/login",
+    "https://xr-api-p.rayneo.cn/voice/v3",
+    "https://xr-api-p.rayneo.cn/nlp/askAi",
+    "https://xr-api-p.rayneo.cn/clsapi/aiChat/selectPage",
+    "https://xr-api-p.rayneo.cn/clsapi/aiChatMsg/selectPage",
+    "https://xr-api-p.rayneo.cn/asr/api/voiceprint/registration",
+    "https://xr-api-p.rayneo.cn/ws/chat",
+    "https://xr-api-p.rayneo.cn/api/stream",
+    "https://xr-api-p.rayneo.cn/api/sse",
     "https://evil.example.com/lifelog/api/v1/events",
   ];
 
@@ -334,6 +432,31 @@ test("SECURITY: http-request JS defense-in-depth blocks /authapi/token/refresh a
           "xtcl-access-token": "SHOULD_NEVER_BE_SNIFFED",
           "user-agent": "RayNeo/3.5.0",
         },
+      },
+    });
+  }
+
+  // Also verify WebSocket upgrade & SSE Accept headers bypass sniffing even on an allowed URL
+  const streamingHeadersList = [
+    {
+      "xtcl-access-token": "SHOULD_NEVER_BE_SNIFFED",
+      Upgrade: "websocket",
+      Connection: "Upgrade",
+    },
+    {
+      "xtcl-access-token": "SHOULD_NEVER_BE_SNIFFED",
+      "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+    },
+    {
+      "xtcl-access-token": "SHOULD_NEVER_BE_SNIFFED",
+      Accept: "text/event-stream",
+    },
+  ];
+  for (const headers of streamingHeadersList) {
+    h.runCall({
+      $request: {
+        url: "https://xr-api-p.rayneo.cn/lifelog/api/v1/events",
+        headers,
       },
     });
   }
