@@ -13,7 +13,7 @@ import (
 	"github.com/VanceHud/rayneo-cli/internal/api"
 )
 
-// ---------- /lifelog/api/v1/events/{id}/full ----------
+// ---------- /lifelog/api/v2/events/{id}/full (v1 fallback) ----------
 
 type fullClip struct {
 	ClipID        string  `json:"clipId"`
@@ -72,7 +72,7 @@ func toInt64(v any) int64 {
 
 // fetchFull pulls the full event detail incl. conversation transcripts.
 func fetchFull(cl *api.Client, eventID string) (*fullEvent, error) {
-	_, body, err := callWithAuth(cl, "GET", "/lifelog/api/v1/events/"+eventID+"/full", nil, nil)
+	body, err := fetchEventFullRaw(cl, eventID)
 	if err != nil {
 		return nil, err
 	}

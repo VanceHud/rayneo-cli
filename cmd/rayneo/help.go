@@ -37,7 +37,8 @@ func asString(v any) string {
 	}
 }
 
-// eventsFromBody extracts event rows from the /lifelog/api/v1/events response.
+// eventsFromBody extracts event rows from the /lifelog/api/v3/events response
+// (v2/v1 are used as fallbacks for older gateways).
 func eventsFromBody(body []byte, date string) []eventRow {
 	var r struct {
 		Data struct {
@@ -340,7 +341,7 @@ var helpSpec = struct {
 		"Optional env overrides: RAYNEO_BROKER_URL, RAYNEO_BROKER_SECRET, RAYNEO_HAR, RAYNEO_TOKEN, RAYNEO_NO_REFRESH, RAYNEO_APP_ID, RAYNEO_APP_KEY.",
 		"JSON is printed pretty to stdout; exit code 1 on transport/auth failure.",
 		"Rate: keep it gentle; use export with its built-in 400ms spacing for bulk pulls.",
-		"Transcripts live in two stores: /lifelog/api/v1/events/{id}/full (conversation events, transcriptionContents[].clips[]) and /clsapi/aiTask/getDataAllByTaskId (recordings, including marks, outline, and Mermaid mindMap). `full -date` handles both.",
+		"Transcripts live in two stores: /lifelog/api/v2/events/{id}/full (conversation events, transcriptionContents[].clips[]; v1 fallback) and /clsapi/aiTask/getDataAllByTaskId (recordings, including marks, outline, and Mermaid mindMap). `full -date` handles both.",
 		"Responses are cached on disk (~/.config/rayneo-cli/cache): past days & reverseGeocode 30d, event/recording details 6h, today/future 5m, volatile queries 10m. Auth & write endpoints are never cached, and task mutations automatically invalidate cached task lists.",
 		"Cache flags: -refresh (force network), -no-cache (disable for this run), -cache-ttl 72h (override TTL).",
 	},
@@ -377,7 +378,7 @@ var helpSpec = struct {
 		{Name: "calendar", Summary: "Per-day lifelog availability + one-line summaries.", Method: "POST", Path: "/lifelog/api/v1/calendar",
 			Args:    []argSpec{{Name: "-from", Type: "YYYY-MM", Desc: "start month"}, {Name: "-to", Type: "YYYY-MM", Desc: "end month"}},
 			Example: "rayneo calendar -from 2026-01 -to 2026-02", Output: "{data:{dailyLifelogList:[{date,hasLog,dailySummaryList}]}}", ReadOnly: true},
-		{Name: "events", Summary: "Events for one day, including trail points.", Method: "GET", Path: "/lifelog/api/v1/events?date=&timezone=",
+		{Name: "events", Summary: "Events for one day, including trail points (v3, with v2/v1 fallback).", Method: "GET", Path: "/lifelog/api/v3/events?date=&timezone=",
 			Args:    []argSpec{{Name: "-date", Type: "YYYY-MM-DD|today|yesterday|-Nd", Desc: "the day"}, {Name: "-tz", Type: "string", Default: "Asia/Shanghai", Desc: "timezone"}},
 			Example: "rayneo events -date 2026-01-15", Output: "{data:{date,events:[…],trailPoints:[…]}}", ReadOnly: true},
 		{Name: "journal", Summary: "Latest AI daily journal (the 'daily story' narrative). Ignores -date.", Method: "GET", Path: "/lifelog/api/v1/journal/latest",
@@ -385,7 +386,7 @@ var helpSpec = struct {
 		{Name: "jd", Summary: "Journal detail for one specific day (the only way to pick a date).", Method: "POST", Path: "/lifelog/api/v1/journal/detail",
 			Args:    []argSpec{{Name: "-date", Type: "YYYY-MM-DD|today|yesterday|-Nd", Default: "today", Desc: "the day (body key journalDate)"}},
 			Example: "rayneo jd -date 2026-01-15", Output: "{data:{context,title,visualTag,countData}}", ReadOnly: true},
-		{Name: "trail", Summary: "Export daily GPS trail points & stay points (stays Markdown / GPX / GeoJSON / KML / JSON).", Method: "GET", Path: "/lifelog/api/v1/events",
+		{Name: "trail", Summary: "Export daily GPS trail points & stay points (stays Markdown / GPX / GeoJSON / KML / JSON).", Method: "GET", Path: "/lifelog/api/v3/events",
 			Args: []argSpec{
 				{Name: "-date", Type: "YYYY-MM-DD|today|yesterday|-Nd", Default: "today", Desc: "the day"},
 				{Name: "-tz", Type: "string", Default: "Asia/Shanghai", Desc: "timezone"},
@@ -408,7 +409,7 @@ var helpSpec = struct {
 		{Name: "event", Summary: "One day-event in detail: outline, summary, original sub-events, transcript sources.", Method: "GET", Path: "/lifelog/api/v1/events/{id}",
 			Args:    []argSpec{{Name: "-id", Type: "string", Desc: "event id from `events -date`"}, {Name: "-raw", Type: "bool", Desc: "print raw JSON"}},
 			Example: "rayneo event -id 100000000000000001", ReadOnly: true},
-		{Name: "full", Summary: "Full event detail incl. per-conversation transcripts (automatically falls back to aiTask recordings).", Method: "GET", Path: "/lifelog/api/v1/events/{id}/full",
+		{Name: "full", Summary: "Full event detail incl. per-conversation transcripts (v2, v1 fallback, then aiTask recordings).", Method: "GET", Path: "/lifelog/api/v2/events/{id}/full",
 			Args:    []argSpec{{Name: "-id", Type: "string", Desc: "event id"}, {Name: "-date", Type: "YYYY-MM-DD|today|yesterday|-Nd", Desc: "all events of that day"}, {Name: "-format", Type: "md|txt|srt|json", Default: "md", Desc: "output format"}, {Name: "-out", Type: "dir", Desc: "write files instead of stdout"}},
 			Example: "rayneo full -date 2026-01-15 -out ./rayneo-export/transcripts", ReadOnly: true},
 		{Name: "recordings", Summary: "List transcription tasks (recordings / live captions) with device filter and pagination.", Method: "POST", Path: "/clsapi/aiTask/v2/selectPage",

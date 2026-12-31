@@ -10,8 +10,15 @@ import (
 	"strings"
 )
 
-// AppVersion mirrors the mobile client so the gateway sees a familiar value.
-const AppVersion = "1.0.21"
+// AppVersion / AppBuildNumber mirror the RayNeo AI 1.1.10 mobile client
+// (Android versionName 1.1.10 / versionCode 763) so the gateway sees a familiar value.
+const (
+	AppVersion     = "1.1.10"
+	AppBuildNumber = "763"
+
+	// DefaultBaseURL is the China production XR gateway.
+	DefaultBaseURL = "https://xr-api-p.rayneo.cn"
+)
 
 type Config struct {
 	BaseURL        string            `json:"base_url"`
@@ -73,6 +80,32 @@ func (c *Config) RegionCode() string {
 	return c.Region
 }
 
+// BaseURLForRegion returns the production gateway host for a region, matching
+// the host matrix introduced in RayNeo AI 1.1.10.
+func BaseURLForRegion(region string) string {
+	switch strings.ToLower(strings.TrimSpace(region)) {
+	case "us", "usa":
+		return "https://xr-api-us-p.rayneo.com"
+	case "sg", "sgp":
+		return "https://xr-api-sg-p.rayneo.com"
+	case "eu":
+		return "https://xr-api-eu-p.rayneo.com"
+	default:
+		return DefaultBaseURL
+	}
+}
+
+// IsDefaultBaseURL reports whether u is one of the built-in regional gateway
+// hosts (as opposed to a custom base URL or local test server).
+func IsDefaultBaseURL(u string) bool {
+	switch strings.TrimRight(strings.TrimSpace(u), "/") {
+	case "https://xr-api-p.rayneo.cn", "https://xr-api-us-p.rayneo.com",
+		"https://xr-api-sg-p.rayneo.com", "https://xr-api-eu-p.rayneo.com":
+		return true
+	}
+	return false
+}
+
 func dir() (string, error) {
 	base := os.Getenv("XDG_CONFIG_HOME")
 	if base == "" {
@@ -117,7 +150,7 @@ func Load() (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &Config{BaseURL: "https://xr-api-p.rayneo.cn", Region: "cn"}
+	c := &Config{BaseURL: DefaultBaseURL, Region: "cn"}
 	b, err := os.ReadFile(p)
 	if err != nil {
 		if !os.IsNotExist(err) {
@@ -127,7 +160,7 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 	if c.BaseURL == "" {
-		c.BaseURL = "https://xr-api-p.rayneo.cn"
+		c.BaseURL = DefaultBaseURL
 	}
 	if c.Region == "" {
 		c.Region = "cn"

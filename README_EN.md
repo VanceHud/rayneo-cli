@@ -10,6 +10,8 @@
 
 `rayneo-cli` is a zero-dependency Go CLI and AI Agent Skill for querying, searching, and archiving personal **"全天智记" (Lifelog)** data from **RayNeo AI Glasses** — including monthly calendars, daily events, GPS `trailPoints`, AI Daily Stories, speaker-attributed sentence-level transcripts (conversations & standalone recordings), action tasks, AI suggestions, and AI chat history.
 
+> Updated for **RayNeo AI 1.1.10** (Android versionCode 763): the event timeline uses `/lifelog/api/v3/events` and full transcripts use `/lifelog/api/v2/events/{id}/full`, with automatic v2/v1 fallback for older gateways. The signing algorithm and AppKey are unchanged.
+
 ```text
 $ rayneo events -date 2026-11-01 | jq -r '.data.events[] | "\(.startTimeFormatted)  \(.audioLengthFormatted)  \(.eventType)  \(.title)"'
 09:30   42:15  audio  Morning Architecture Review
@@ -25,7 +27,7 @@ $ rayneo events -date 2026-11-01 | jq -r '.data.events[] | "\(.startTimeFormatte
 - **Non-Intrusive No-Kickout Auth (Passive Token Broker + `.har` Import)**:
   - **Scheme A · Passive Token Broker Auto-Sync (Recommended)**: Pair the bundled iOS Loon plugin ([`loon/`](./loon/README.md)) with a private Token Broker ([`broker/`](./broker/README.md) — Cloudflare Workers + SQLite Durable Object or self-hosted Go server). Your mobile App remains the sole authority for token renewal (zero `refreshToken` ever leaves your phone), while `rayneo sync` and transparent 401 auto-recovery keep the CLI fresh **without ever kicking your mobile App offline**.
   - **`.har` Capture Import (Zero-Setup Alternative)**: Extracts your active `xtcl-access-token` and safe client headers directly from a `.har` packet capture while clearing `refreshToken` and enforcing `no_refresh=true`.
-- **Unified Dual-Store Transcripts**: A single `rayneo full` command seamlessly merges lifelog conversation transcripts (`/lifelog/api/v1/events/{id}/full`) and standalone audio recording tasks (`/clsapi/aiTask/getDataAllByTaskId`), exporting speaker labels, millisecond timestamps, and translations in `md`, `txt`, `srt`, or `json`.
+- **Unified Dual-Store Transcripts**: A single `rayneo full` command seamlessly merges lifelog conversation transcripts (`/lifelog/api/v2/events/{id}/full` (v1 fallback)) and standalone audio recording tasks (`/clsapi/aiTask/getDataAllByTaskId`), exporting speaker labels, millisecond timestamps, and translations in `md`, `txt`, `srt`, or `json`.
 - **Smart On-Disk Cache**: Historical days are cached locally for 30 days (`0600` permissions), making repeated queries and resumed bulk exports **0-network-request** operations. Pass `-refresh` anytime to bypass the local cache.
 - **Gentle Bulk Archiving**: `rayneo export` enforces built-in `400ms` request spacing to archive date ranges into raw JSON, UTF-8 BOM CSV (Excel-ready), and structured Markdown, while `rayneo report` compiles exported daily stories into a single offline Markdown report.
 - **Ready-to-Use AI Agent Skill**: Ships with [`skills/rayneo-cli/SKILL.md`](./skills/rayneo-cli/SKILL.md) and `rayneo help --json` machine-readable specifications for Claude Code, Codex, Antigravity, Cursor, and other coding agents.

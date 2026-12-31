@@ -33,9 +33,9 @@ const (
 	SignedHeaders = "xtcl-nonce;xtcl-timestamp;"
 )
 
-// DefaultAppID and DefaultAppKey are the built-in v1.0.20 public mobile client
-// gateway signing credentials. They can be overridden at runtime via
-// RAYNEO_APP_ID and RAYNEO_APP_KEY environment variables.
+// DefaultAppID and DefaultAppKey are the built-in public mobile client gateway
+// signing credentials. They are unchanged from v1.0.20 through v1.1.10 and can
+// be overridden at runtime via RAYNEO_APP_ID and RAYNEO_APP_KEY.
 const (
 	DefaultAppID  = "bf16c55936bb4d439c2d7a914a806559"
 	DefaultAppKey = "UGuW3frdyM@Ah*oRLSa^3f8C&H47dQ5~"

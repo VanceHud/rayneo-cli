@@ -52,7 +52,7 @@ func (c *Client) appHeaders() map[string]string {
 		"time-zone":        "Asia/Shanghai",
 		"app-version":      config.AppVersion,
 		"version":          config.AppVersion,
-		"app-build-number": "1",
+		"app-build-number": config.AppBuildNumber,
 		"phone-os-version": "15",
 		"phone-model":      "rayneo-cli",
 		"device-id":        c.Cfg.DeviceID,

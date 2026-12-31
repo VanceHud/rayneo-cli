@@ -246,7 +246,7 @@ func TestFullFallbackToRecordingStdoutAndRichMarkdown(t *testing.T) {
 	setupMockGateway(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/lifelog/api/v1/events/rec_abc/full":
+		case "/lifelog/api/v2/events/rec_abc/full":
 			_ = json.NewEncoder(w).Encode(map[string]any{"code": 1001, "msg": "event not found"})
 		case "/clsapi/aiTask/getDataAllByTaskId":
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -359,7 +359,7 @@ func TestTrailAndDigestAndReport(t *testing.T) {
 	setupMockGateway(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/lifelog/api/v1/events":
+		case "/lifelog/api/v3/events":
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"code": 0, "msg": "success",
 				"data": map[string]any{
@@ -575,5 +575,163 @@ func TestChatMessagesAndAccountCommands(t *testing.T) {
 	out.Reset()
 	if code := runQuota([]string{"-usages", "-table"}, false, &out, &errBuf); code != 0 || !strings.Contains(out.String(), "STANDARD") || !strings.Contains(out.String(), "TOPIC") {
 		t.Fatalf("quota -usages -table failed (%d): %s %s", code, out.String(), errBuf.String())
+	}
+}
+
+func TestEventListUsesV3FirstAndFallsBack(t *testing.T) {
+	eventPaths := map[string]bool{
+		"/lifelog/api/v3/events": true,
+		"/lifelog/api/v2/events": true,
+		"/lifelog/api/v1/events": true,
+	}
+	cases := []struct {
+		name string
+		fail map[string]bool
+		want []string
+	}{
+		{"v3", map[string]bool{}, []string{"/lifelog/api/v3/events"}},
+		{"v3->v2", map[string]bool{"/lifelog/api/v3/events": true}, []string{"/lifelog/api/v3/events", "/lifelog/api/v2/events"}},
+		{"v3->v2->v1", map[string]bool{"/lifelog/api/v3/events": true, "/lifelog/api/v2/events": true}, []string{"/lifelog/api/v3/events", "/lifelog/api/v2/events", "/lifelog/api/v1/events"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var mu sync.Mutex
+			var got []string
+			setupMockGateway(t, func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				got = append(got, r.URL.Path)
+				mu.Unlock()
+				if !eventPaths[r.URL.Path] {
+					http.NotFound(w, r)
+					return
+				}
+				if tc.fail[r.URL.Path] {
+					w.WriteHeader(http.StatusNotFound)
+					_, _ = w.Write([]byte(`{"code":404,"msg":"not found"}`))
+					return
+				}
+				if r.URL.Query().Get("date") != "2026-11-10" || r.URL.Query().Get("timezone") != "Asia/Shanghai" {
+					t.Errorf("unexpected query: %s", r.URL.RawQuery)
+				}
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"code": 0, "msg": "success",
+					"data": map[string]any{"date": "2026-11-10", "events": []any{}, "trailPoints": []any{}},
+				})
+			})
+			cl := newClient(mustConfig(), false, nil)
+			resp, body, err := fetchEventList(cl, "2026-11-10", "Asia/Shanghai")
+			if err != nil {
+				t.Fatalf("fetchEventList: %v", err)
+			}
+			if resp == nil || resp.StatusCode != http.StatusOK || !apiResponseOK(body) {
+				t.Fatalf("unexpected response: %+v %s", resp, string(body))
+			}
+			if strings.Join(got, ",") != strings.Join(tc.want, ",") {
+				t.Fatalf("paths = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestEventListStopsOnAuthFailure(t *testing.T) {
+	var mu sync.Mutex
+	var got []string
+	setupMockGateway(t, func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		got = append(got, r.URL.Path)
+		mu.Unlock()
+		_ = json.NewEncoder(w).Encode(map[string]any{"code": 401, "msg": "Authentication failed"})
+	})
+	cl := newClient(mustConfig(), false, nil)
+	_, body, err := fetchEventList(cl, "2026-11-10", "Asia/Shanghai")
+	if err != nil {
+		t.Fatalf("fetchEventList: %v", err)
+	}
+	if !authExpired(body) {
+		t.Fatalf("expected auth-expired body, got %s", string(body))
+	}
+	if len(got) != 1 || got[0] != "/lifelog/api/v3/events" {
+		t.Fatalf("expected single v3 attempt on auth failure, got %v", got)
+	}
+}
+
+func TestFetchFullUsesV2AndFallsBackToV1(t *testing.T) {
+	fullPaths := map[string]bool{
+		"/lifelog/api/v2/events/ev1/full": true,
+		"/lifelog/api/v1/events/ev1/full": true,
+	}
+	cases := []struct {
+		name string
+		fail map[string]bool
+		want []string
+	}{
+		{"v2", map[string]bool{}, []string{"/lifelog/api/v2/events/ev1/full"}},
+		{"v2->v1", map[string]bool{"/lifelog/api/v2/events/ev1/full": true}, []string{"/lifelog/api/v2/events/ev1/full", "/lifelog/api/v1/events/ev1/full"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var mu sync.Mutex
+			var got []string
+			setupMockGateway(t, func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				got = append(got, r.URL.Path)
+				mu.Unlock()
+				if !fullPaths[r.URL.Path] {
+					http.NotFound(w, r)
+					return
+				}
+				if tc.fail[r.URL.Path] {
+					_ = json.NewEncoder(w).Encode(map[string]any{"code": 1001, "msg": "event not found"})
+					return
+				}
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"code": 0, "msg": "success",
+					"data": map[string]any{
+						"id": "ev1", "title": "测试事件",
+						"transcriptionContents": []map[string]any{{
+							"sourceType": "conversation", "sourceId": "s1", "title": "对话",
+							"clips": []map[string]any{{"clipId": "c1", "content": "你好", "speakerName": "我", "startTime": 1000, "endTime": 2000}},
+						}},
+					},
+				})
+			})
+			cl := newClient(mustConfig(), false, nil)
+			f, err := fetchFull(cl, "ev1")
+			if err != nil {
+				t.Fatalf("fetchFull: %v", err)
+			}
+			if f.Title != "测试事件" || f.allClips() != 1 {
+				t.Fatalf("unexpected full event: %+v", f)
+			}
+			if strings.Join(got, ",") != strings.Join(tc.want, ",") {
+				t.Fatalf("paths = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestConfigRegionSelectsRegionalBaseURL(t *testing.T) {
+	resetGlobals(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	var out, errBuf bytes.Buffer
+	if code := runConfig([]string{"-region", "us"}, &out, &errBuf); code != 0 {
+		t.Fatalf("config -region us failed (%d): %s", code, errBuf.String())
+	}
+	c, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Region != "us" || c.BaseURL != "https://xr-api-us-p.rayneo.com" {
+		t.Fatalf("expected US regional gateway, got region=%q base=%q", c.Region, c.BaseURL)
+	}
+
+	// A custom base URL must not be overwritten when switching region.
+	out.Reset()
+	if code := runConfig([]string{"-base", "http://127.0.0.1:9999", "-region", "sg"}, &out, &errBuf); code != 0 {
+		t.Fatalf("config custom base failed (%d): %s", code, errBuf.String())
+	}
+	c, _ = config.Load()
+	if c.Region != "sg" || c.BaseURL != "http://127.0.0.1:9999" {
+		t.Fatalf("custom base was overwritten: region=%q base=%q", c.Region, c.BaseURL)
 	}
 }

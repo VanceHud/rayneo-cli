@@ -23,7 +23,7 @@ Before starting any capture tool, verify these three rules:
    - Enable full trust in **Settings → General → About → Certificate Trust Settings**.
 2. Configure HTTPS decryption to include `*.rayneo.cn` (`xr-api-p.rayneo.cn`).
 3. Tap **Start** in Reqable to begin recording.
-4. Open the **RayNeo App** (雷鸟 AR / RayNeo AI), go to **全天智记 (Lifelog)**, and pull down to refresh (triggers `GET /lifelog/api/v1/count` or `GET /lifelog/api/v1/events` with HTTP `200`).
+4. Open the **RayNeo App** (雷鸟 AR / RayNeo AI), go to **全天智记 (Lifelog)**, and pull down to refresh (triggers `GET /lifelog/api/v1/count` or `GET /lifelog/api/v3/events` with HTTP `200`).
 5. Return to Reqable and tap **Stop** immediately (1–5 requests are plenty).
 6. Filter by `xr-api-p.rayneo.cn`, select the captured requests (or the session), choose **Export → HAR (`.har`)**, and AirDrop / transfer `capture.har` to your computer.
 

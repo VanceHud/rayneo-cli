@@ -253,7 +253,7 @@ func TestApplyToConfigEnforcesNoRefreshAndMergesMetadata(t *testing.T) {
 		DeviceID:     "existing-device-id",
 		ClientHeaders: map[string]string{
 			"platform":    "ios",
-			"app-version": "1.0.21",
+			"app-version": "1.1.10",
 		},
 	}
 
@@ -307,7 +307,7 @@ func TestApplyToConfigEnforcesNoRefreshAndMergesMetadata(t *testing.T) {
 		t.Fatalf("existing metadata was overwritten: %+v", cfg)
 	}
 	// Merged & filtered headers
-	if cfg.ClientHeaders["platform"] != "ios" || cfg.ClientHeaders["app-version"] != "1.0.21" ||
+	if cfg.ClientHeaders["platform"] != "ios" || cfg.ClientHeaders["app-version"] != "1.1.10" ||
 		cfg.ClientHeaders["phone-model"] != "iPhone16,2" {
 		t.Fatalf("expected merged safe headers, got %+v", cfg.ClientHeaders)
 	}

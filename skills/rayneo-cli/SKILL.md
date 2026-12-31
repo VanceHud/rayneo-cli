@@ -130,7 +130,7 @@ rayneo jd -date YYYY-MM-DD
 ### 3. Pull Speaker-Attributed Transcripts (对话与录音逐句转录)
 
 Transcripts live in two backend stores:
-- `/lifelog/api/v1/events/{id}/full` — always-on lifelog conversations (`transcriptionContents[].clips[]`)
+- `/lifelog/api/v2/events/{id}/full` (v1 fallback) — always-on lifelog conversations (`transcriptionContents[].clips[]`)
 - `/clsapi/aiTask/getDataAllByTaskId` — standalone manual recordings (`recording.clips[]`)
 
 **`rayneo full` queries both automatically** via fallback, so one command handles every event on a given day:
@@ -188,6 +188,8 @@ rayneo cache prune
 ---
 
 ## Gotchas & Flags
+
+- **RayNeo AI 1.1.10 endpoints**: event list is `GET /lifelog/api/v3/events?date=&timezone=` (CLI falls back v2 → v1); full event transcript is `GET /lifelog/api/v2/events/{id}/full` (falls back to v1, then recordings via `aiTask`). Signature (`TCL1-HMAC-SHA256`) and AppID/AppKey are unchanged in 1.1.10.
 
 - **Do not confuse `-refresh` (global cache flag) with `refresh` (auth subcommand)**:
   - `-refresh` (global flag, e.g. `rayneo -refresh events -date YYYY-MM-DD` or `rayneo events -date YYYY-MM-DD -refresh`): **safe** — bypasses local disk cache to fetch fresh data from the server. Use `-refresh` when querying **today's** newly synced glasses data within the 5-minute cache window.

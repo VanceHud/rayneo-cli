@@ -103,3 +103,26 @@ func TestSaveAndLoadBrokerFields(t *testing.T) {
 		t.Fatalf("reloaded config mismatch: %+v", got)
 	}
 }
+
+func TestAppVersionAndRegionalBaseURLs(t *testing.T) {
+	if AppVersion != "1.1.10" || AppBuildNumber != "763" {
+		t.Fatalf("unexpected app version: %s (%s)", AppVersion, AppBuildNumber)
+	}
+	cases := map[string]string{
+		"cn":  "https://xr-api-p.rayneo.cn",
+		"chn": "https://xr-api-p.rayneo.cn",
+		"us":  "https://xr-api-us-p.rayneo.com",
+		"usa": "https://xr-api-us-p.rayneo.com",
+		"sg":  "https://xr-api-sg-p.rayneo.com",
+		"sgp": "https://xr-api-sg-p.rayneo.com",
+		"eu":  "https://xr-api-eu-p.rayneo.com",
+	}
+	for region, want := range cases {
+		if got := BaseURLForRegion(region); got != want {
+			t.Errorf("BaseURLForRegion(%q) = %q, want %q", region, got, want)
+		}
+	}
+	if !IsDefaultBaseURL("https://xr-api-p.rayneo.cn/") || IsDefaultBaseURL("http://127.0.0.1:8080") {
+		t.Fatalf("IsDefaultBaseURL mismatch")
+	}
+}

@@ -70,15 +70,15 @@ type trailStay struct {
 }
 
 type trailBundle struct {
-	Date         string       `json:"date"`
-	Timezone     string       `json:"timezone"`
-	CoordSystem  string       `json:"coordSystem"`
-	PointCount   int          `json:"pointCount"`
-	StayCount    int          `json:"stayCount"`
-	DistanceKm   float64      `json:"distanceKm"`
-	Stays        []trailStay  `json:"stays"`
-	Points       []trailPoint `json:"points"`
-	EventTitles  map[string]string `json:"-"`
+	Date        string            `json:"date"`
+	Timezone    string            `json:"timezone"`
+	CoordSystem string            `json:"coordSystem"`
+	PointCount  int               `json:"pointCount"`
+	StayCount   int               `json:"stayCount"`
+	DistanceKm  float64           `json:"distanceKm"`
+	Stays       []trailStay       `json:"stays"`
+	Points      []trailPoint      `json:"points"`
+	EventTitles map[string]string `json:"-"`
 }
 
 type dayEventsEnvelope struct {
@@ -93,8 +93,7 @@ type dayEventsEnvelope struct {
 }
 
 func fetchDayEventsRaw(cl *api.Client, date, tz string) ([]byte, *dayEventsEnvelope, error) {
-	q := url.Values{"date": {date}, "timezone": {tz}}
-	resp, body, err := callWithAuth(cl, "GET", "/lifelog/api/v1/events", q, nil)
+	resp, body, err := fetchEventList(cl, date, tz)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -10,6 +10,8 @@
 
 `rayneo-cli` 是一个零外部依赖的纯 Go 命令行工具与 AI Agent Skill，用于查询、检索与离线归档**雷鸟 AI 眼镜** 在「**全天智记**」（Lifelog）中积累的个人数据：日历概览、每日事件、GPS 轨迹点（`trailPoints`）、AI 每日故事（Daily Story）、区分说话人的逐句转录（对话与录音）、待办任务、AI 建议及 AI 对话历史。
 
+> 已适配 **RayNeo AI 1.1.10**（Android versionCode 763）：事件列表使用 `/lifelog/api/v3/events`、完整转录使用 `/lifelog/api/v2/events/{id}/full`，并自动回退 v2/v1 以兼容旧版网关；签名算法与 AppKey 未变更。
+
 ```text
 $ rayneo events -date 2026-11-01 | jq -r '.data.events[] | "\(.startTimeFormatted)  \(.audioLengthFormatted)  \(.eventType)  \(.title)"'
 09:30   42:15  audio  上午产品架构评审会议
@@ -25,7 +27,7 @@ $ rayneo events -date 2026-11-01 | jq -r '.data.events[] | "\(.startTimeFormatte
 - **免刷新不顶号双鉴权（Broker 自动同步 + HAR 抓包）**：
   - **方案 A · 被动 Token Broker 自动同步（推荐）**：搭配 iOS Loon 插件与个人 Token Broker（支持 Cloudflare Workers 或自托管 Go 服务），手机端 RayNeo App 始终是唯一续期方，Loon 仅被动镜像活跃 `access_token`（绝不触碰 `refreshToken`）；CLI 通过 `rayneo sync` 自动拉取并在过期/401 时无感重试，**永不把手机端 App 顶下线**。
   - **`.har` 抓包导入（零部署备选）**：直接从抓包文件提取当前活跃 `xtcl-access-token` 与安全设备头，自动清空 `refreshToken` 并开启 `no_refresh` 保护。
-- **双存储引擎转录自动合并**：一条 `rayneo full` 命令自动打通全天智记对话存储（`/lifelog/api/v1/events/{id}/full`）与独立录音任务存储（`/clsapi/aiTask/getDataAllByTaskId`），支持输出带说话人标签、毫秒级时间戳与译文的 `md` / `txt` / `srt` / `json` 四种格式。
+- **双存储引擎转录自动合并**：一条 `rayneo full` 命令自动打通全天智记对话存储（`/lifelog/api/v2/events/{id}/full`（v1 回退））与独立录音任务存储（`/clsapi/aiTask/getDataAllByTaskId`），支持输出带说话人标签、毫秒级时间戳与译文的 `md` / `txt` / `srt` / `json` 四种格式。
 - **智能本地磁盘缓存**：历史日期响应默认落盘缓存 30 天（`0600` 权限），重复查询与重跑批量导出实现 **0 网络请求**；支持 `-refresh` 随时强制拉取最新同步数据。
 - **温和限速批量导出**：`rayneo export` 内置 `400ms` 请求间隔，按日期区间一键导出原始 JSON、带 UTF-8 BOM 的 CSV（Excel 直接打开不乱码）及结构化 Markdown，并可通过 `rayneo report` 纯离线合并为月度/阶段汇总报告。
 - **AI Agent 原生友好**：仓库内置 [`skills/rayneo-cli/SKILL.md`](./skills/rayneo-cli/SKILL.md) 技能包与 `rayneo help --json` 机器可读规格，可一键安装至 Claude Code、Codex、Antigravity、Cursor 等智能体。
