@@ -14,6 +14,8 @@ func TestIsCacheable(t *testing.T) {
 		want   bool
 	}{
 		{"GET", "/lifelog/api/v1/events", true},
+		{"GET", "/lifelog/api/v2/events", true},
+		{"GET", "/lifelog/api/v3/events", true},
 		{"GET", "/action/api/v2/tasks", true},
 		{"GET", "/profileapi/geo/reverseGeocode", true},
 		{"GET", "/identify/device/list", false},
@@ -50,7 +52,16 @@ func TestAutoTTLFor(t *testing.T) {
 		t.Errorf("future date TTL = %v, want %v", got, TTLToday)
 	}
 	if got := AutoTTLFor("/lifelog/api/v1/events/123456/full", "", ""); got != TTLEventDetail {
-		t.Errorf("event full TTL = %v, want %v", got, TTLEventDetail)
+		t.Errorf("v1 event full TTL = %v, want %v", got, TTLEventDetail)
+	}
+	if got := AutoTTLFor("/lifelog/api/v2/events/123456/full", "", ""); got != TTLEventDetail {
+		t.Errorf("v2 event full TTL = %v, want %v", got, TTLEventDetail)
+	}
+	if got := AutoTTLFor("/lifelog/api/v2/events/123456", "", ""); got != TTLEventDetail {
+		t.Errorf("v2 event detail TTL = %v, want %v", got, TTLEventDetail)
+	}
+	if got := AutoTTLFor("/lifelog/api/v3/events", "date="+yesterday, ""); got != TTLPast {
+		t.Errorf("v3 past date TTL = %v, want %v", got, TTLPast)
 	}
 	if got := AutoTTLFor("/clsapi/aiTask/getDataAllByTaskId", "", `{"taskIds":["abc"]}`); got != TTLEventDetail {
 		t.Errorf("aiTask transcript TTL = %v, want %v", got, TTLEventDetail)

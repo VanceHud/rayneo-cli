@@ -121,7 +121,7 @@ go build -trimpath -o ./bin/rayneo ./cmd/rayneo
 | `refresh` | `POST /authapi/token/refresh` | 手动续期 `access_token`（Broker / HAR / `no_refresh` 模式下会被拦截，防止踢掉手机端） |
 | `whoami` | 本地只读 | 查看当前网关地址、区域、脱敏账号、Token 掩码、来源、过期时间、Broker 脱敏状态、续期策略与 `deviceId` |
 | `logout` | 本地修改 | 清空本地保存的 Token、过期时间、ETag、账号与客户端标识头（不清理磁盘缓存与 Broker 地址） |
-| `config [-base url] [-region cn\|us\|sg\|eu] [-token tok] [-har file] [-broker-url url] [-broker-secret sec] [-no-refresh]` | 本地修改 | 更新网关 Base URL、区域、手动写入 Token、Broker 配置（输出自动脱敏密钥）或切换 `no_refresh` 开关 |
+| `config [-base url] [-region cn\|us\|sg\|eu] [-token tok] [-har file] [-broker-url url] [-broker-secret sec] [-no-refresh]` | 本地修改 | 更新网关 Base URL、区域（1.1.10 起未显式指定 `-base` 时自动切换到 `xr-api-{us,sg,eu}-p.rayneo.com`）、手动写入 Token、Broker 配置或切换 `no_refresh` 开关 |
 
 ### 2. 业务查询（14 个，全部严格只读）
 
@@ -129,11 +129,11 @@ go build -trimpath -o ./bin/rayneo ./cmd/rayneo
 |---|---|---|
 | `count` | `GET /lifelog/api/v1/count` | 任务、日程、活动等汇总计数 |
 | `calendar [-from YYYY-MM -to YYYY-MM]` | `POST /lifelog/api/v1/calendar` | 指定月份区间内每天是否有记录（`hasLog`）及每日一句话摘要 |
-| `events -date YYYY-MM-DD [-tz Asia/Shanghai]` | `GET /lifelog/api/v1/events` | 单日事件列表及原始 GPS 轨迹点 `trailPoints` |
+| `events -date YYYY-MM-DD [-tz Asia/Shanghai]` | `GET /lifelog/api/v3/events`（自动回退 v2 → v1） | 单日事件列表及原始 GPS 轨迹点 `trailPoints` |
 | `event -id <eventId> [-raw]` | `GET /lifelog/api/v1/events/{id}` | 单条日内事件详情：摘要、带时间戳要点（`outline`）、原始子事件与转录来源（默认渲染 Markdown，`-raw` 输出原始 JSON） |
 | `journal` | `GET /lifelog/api/v1/journal/latest` | 获取**最新一篇** AI 每日故事（服务端忽略 `-date`，别名：`story`） |
 | `jd [-date YYYY-MM-DD]` | `POST /lifelog/api/v1/journal/detail` | 获取**指定日期**的 AI 每日故事详情（默认当天，别名：`journal-detail`） |
-| `trail [-date YYYY-MM-DD] [-format stays\|gpx\|geojson\|kml\|json] [-geocode] [-wgs84] [-out file]` | `GET /lifelog/api/v1/events`（`-geocode` 额外调 `GET /profileapi/geo/reverseGeocode`） | 导出每日 GPS 轨迹与停留点（估算里程、关联事件标题、可选逆地理编码省市区、可选 China GCJ-02→WGS-84 纠偏） |
+| `trail [-date YYYY-MM-DD] [-format stays\|gpx\|geojson\|kml\|json] [-geocode] [-wgs84] [-out file]` | `GET /lifelog/api/v3/events`（自动回退 v2 → v1；`-geocode` 额外调 `GET /profileapi/geo/reverseGeocode`） | 导出每日 GPS 轨迹与停留点（估算里程、关联事件标题、可选逆地理编码省市区、可选 China GCJ-02→WGS-84 纠偏） |
 | `digest [-date today\|yesterday\|YYYY-MM-DD] [-with-transcripts] [-geocode] [-wgs84] [-out file\|dir]` | 聚合 `events` + `jd` + `tasks`（+ 可选 `full`） | 生成带 YAML Frontmatter 的 **Obsidian 一站式每日笔记**（含每日故事、事件时间线、停留点、关联待办与可选折叠逐句转录；别名：`today`） |
 | `suggests` | `POST /summary-service/suggest/list` | AI 建议列表 |
 | `chat [-id <chatId>] [-n 30] [-deadline ms] [-all] [-format json\|md\|table] [-out file]` | `GET /clsapi/aiChat/selectPage` / `GET /clsapi/aiChatMsg/selectPage` | 列出 AI 对话会话（默认 JSON，支持 `-table`/`-md`），或传入 `-id <chatId>` 拉取完整问答消息正文（自动折叠 `<thought>`） |
@@ -157,7 +157,7 @@ go build -trimpath -o ./bin/rayneo ./cmd/rayneo
 
 | 子命令 | 接口 | 说明 |
 |---|---|---|
-| `full (-id <eventId> \| -date YYYY-MM-DD) [-format md\|txt\|srt\|json] [-out dir] [-tz Asia/Shanghai]` | `GET /lifelog/api/v1/events/{id}/full`（录音事件自动回退 `getDataAllByTaskId`） | **统一逐句转录入口**：导出按话题分组的对话及独立录音逐句内容、说话人与时间戳（stdout 与 `-out` 均支持录音自动回退） |
+| `full (-id <eventId> \| -date YYYY-MM-DD) [-format md\|txt\|srt\|json] [-out dir] [-tz Asia/Shanghai]` | `GET /lifelog/api/v2/events/{id}/full`（自动回退 v1；录音事件自动回退 `getDataAllByTaskId`） | **统一逐句转录入口**：导出按话题分组的对话及独立录音逐句内容、说话人与时间戳（stdout 与 `-out` 均支持录音自动回退） |
 | `recordings [-type recording\|cc\|''] [-device RayNeoS3] [-n 50] [-deadline ms] [-all] [-json]` | `POST /clsapi/aiTask/v2/selectPage` | 列出录音（`recording`）或实时字幕（`cc`）任务及其 `taskId`（支持 `-device ''` 查全部机型、`-all` 自动翻页与 `-json`） |
 | `transcript (-id <taskId> \| -date YYYY-MM-DD) [-format md\|txt\|srt\|json] [-out dir] [-tz Asia/Shanghai]` | `POST /clsapi/aiTask/getDataAllByTaskId` | 拉取录音任务的完整逐句转录，Markdown 自动渲染**重点打点（marks）、带时间戳提纲（outline）、AI 摘要与 Mermaid 思维导图（mindMap）**（别名：`tr`） |
 
@@ -242,7 +242,7 @@ rayneo count | jq -r '.data.countData[] | "\(.type): \(.count)"'
 ```text
 --- canonical
 GET
-/lifelog/api/v1/events
+/lifelog/api/v3/events
 date=2026-11-01&timezone=Asia%2FShanghai
 xtcl-nonce:0123456789abcdef0123456789abcdef;xtcl-timestamp:1762000000;
 47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=
@@ -301,12 +301,12 @@ rayneo report -dir ./rayneo-export -out ./rayneo-export/2026-11-summary.md -titl
 
 雷鸟云端将逐句语音转录存放在**两套不同的后端服务**中，`rayneo` 对两套存储均已打通，并通过 `rayneo full` 自动融合：
 
-### 1. 全天智记对话存储（`/lifelog/api/v1/events/{id}/full`）
+### 1. 全天智记对话存储（`/lifelog/api/v2/events/{id}/full`，v1 回退）
 
 App 中点开全天智记事件卡片看到的按话题分段的逐句对话，数据结构如下：
 
 ```text
-GET /lifelog/api/v1/events/{id}/full
+GET /lifelog/api/v2/events/{id}/full
   → data.transcriptionContents[]      # 按“话题”分组的多段对话
       ├── title                       # 话题标题（如“项目里程碑与排期对齐”）
       ├── sourceType                  # conversation
@@ -323,7 +323,7 @@ GET /lifelog/api/v1/events/{id}/full
 手动开启的眼镜录音存储在 `aiTask` 服务中，返回 `recording.clips[]`（包含说话人标签、起止相对毫秒、语言代码与译文）。
 
 > **为什么推荐直接用 `rayneo full`？**
-> 当对某个事件 ID 或某一天运行 `rayneo full` 时，若遇到录音类事件在 `/events/{id}/full` 返回「事件不存在」，`full` 会**自动回退**调用 `/clsapi/aiTask/getDataAllByTaskId`，因此一条命令即可完整覆盖当天的对话与录音。
+> 当对某个事件 ID 或某一天运行 `rayneo full` 时，若遇到录音类事件在 `/lifelog/api/v2/events/{id}/full`（及 v1 回退）返回「事件不存在」，`full` 会**自动回退**调用 `/clsapi/aiTask/getDataAllByTaskId`，因此一条命令即可完整覆盖当天的对话与录音。
 
 ```bash
 # 查看单个事件转录（默认输出 Markdown 到 stdout）

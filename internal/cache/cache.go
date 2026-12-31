@@ -53,14 +53,14 @@ var uncacheable = []string{
 // readOnlyPostPaths lists POST endpoints that are strictly read-only queries
 // and safe to cache. Any other POST (and all PUT/PATCH/DELETE) is never cached.
 var readOnlyPostPaths = map[string]bool{
-	"/lifelog/api/v1/calendar":           true,
-	"/lifelog/api/v1/journal/detail":     true,
-	"/summary-service/suggest/list":      true,
-	"/summary-service/summary/list":      true,
-	"/clsapi/aiTask/v2/selectPage":       true,
-	"/clsapi/aiTask/getDataAllByTaskId":  true,
-	"/nlp/rayClaw/listAppSkills":         true,
-	"/agent/user-config/list":            true,
+	"/lifelog/api/v1/calendar":          true,
+	"/lifelog/api/v1/journal/detail":    true,
+	"/summary-service/suggest/list":     true,
+	"/summary-service/summary/list":     true,
+	"/clsapi/aiTask/v2/selectPage":      true,
+	"/clsapi/aiTask/getDataAllByTaskId": true,
+	"/nlp/rayClaw/listAppSkills":        true,
+	"/agent/user-config/list":           true,
 }
 
 func uncacheablePath(p string) bool {
@@ -93,13 +93,28 @@ func AutoTTL(query, body string) time.Duration {
 	return AutoTTLFor("", query, body)
 }
 
+// isLifelogEventDetailPath reports whether path is a single-event detail or
+// full-transcript path across the v1/v2/v3 lifelog API versions.
+func isLifelogEventDetailPath(path string) bool {
+	for _, prefix := range []string{
+		"/lifelog/api/v1/events/",
+		"/lifelog/api/v2/events/",
+		"/lifelog/api/v3/events/",
+	} {
+		if strings.HasPrefix(path, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
 // AutoTTLFor decides how long a response stays fresh based on path, query, and body.
 //
 // Rules:
 //   - /profileapi/geo/reverseGeocode => 30 days
 //   - today or future YYYY-MM-DD (or current YYYYMM month) => 5 min
 //   - past YYYY-MM-DD (or past YYYYMM month) => 30 days
-//   - /lifelog/api/v1/events/{id}[/full] or /clsapi/aiTask/getDataAllByTaskId => 6 hours
+//   - /lifelog/api/v{1,2,3}/events/{id}[/full] or /clsapi/aiTask/getDataAllByTaskId => 6 hours
 //   - everything else (counts, tasks, chats, suggestions) => 10 min
 func AutoTTLFor(path, query, body string) time.Duration {
 	if path == "/profileapi/geo/reverseGeocode" {
@@ -123,7 +138,7 @@ func AutoTTLFor(path, query, body string) time.Duration {
 	if m := findMonth(blob); m != "" && m < thisMonth {
 		return TTLPast
 	}
-	if strings.HasPrefix(path, "/lifelog/api/v1/events/") || path == "/clsapi/aiTask/getDataAllByTaskId" {
+	if isLifelogEventDetailPath(path) || path == "/clsapi/aiTask/getDataAllByTaskId" {
 		return TTLEventDetail
 	}
 	return TTLVolatile

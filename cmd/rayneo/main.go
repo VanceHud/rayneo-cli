@@ -878,6 +878,12 @@ func runConfig(args []string, stdout, stderr io.Writer) int {
 	}
 	if *region != "" {
 		c.Region = *region
+		// RayNeo AI 1.1.10 adds regional production hosts (us/sg/eu).
+		// Follow the region when the current base URL is still a built-in host;
+		// leave custom proxies/test servers untouched.
+		if *base == "" && config.IsDefaultBaseURL(c.BaseURL) {
+			c.BaseURL = config.BaseURLForRegion(*region)
+		}
 	}
 	if *token != "" {
 		c.Token = *token
@@ -1187,7 +1193,8 @@ func cmdQuery(name string, args []string, debug bool) {
 			q.Set("date", resolveDate(*date))
 		}
 		q.Set("timezone", *tz)
-		call(cl, "GET", "/lifelog/api/v1/events", q)
+		resp, body, err := fetchEventListQuery(cl, q)
+		finishCall(cl, resp, body, err)
 	case "journal", "story":
 		if *date != "" {
 			q.Set("date", resolveDate(*date))
@@ -1216,6 +1223,10 @@ func call(cl *api.Client, method, path string, q url.Values) {
 
 func callBody(cl *api.Client, method, path string, q url.Values, payload any) {
 	resp, body, err := callWithAuth(cl, method, path, q, payload)
+	finishCall(cl, resp, body, err)
+}
+
+func finishCall(cl *api.Client, resp *http.Response, body []byte, err error) {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -1225,7 +1236,11 @@ func callBody(cl *api.Client, method, path string, q url.Values, payload any) {
 		if cl.Hit {
 			mark = " (cache hit)"
 		}
-		fmt.Fprintf(os.Stderr, "HTTP %d%s\n", resp.StatusCode, mark)
+		status := 0
+		if resp != nil {
+			status = resp.StatusCode
+		}
+		fmt.Fprintf(os.Stderr, "HTTP %d%s\n", status, mark)
 	} else if cl.Hit && os.Getenv("RAYNEO_VERBOSE") != "" {
 		fmt.Fprintln(os.Stderr, "[cache hit]")
 	}
@@ -1238,7 +1253,7 @@ func callBody(cl *api.Client, method, path string, q url.Values, payload any) {
 func cmdRaw(args []string, debug bool) {
 	fs := flag.NewFlagSet("raw", flag.ExitOnError)
 	method := fs.String("X", "GET", "HTTP method")
-	path := fs.String("p", "", "path, e.g. /lifelog/api/v1/events")
+	path := fs.String("p", "", "path, e.g. /lifelog/api/v3/events")
 	data := fs.String("d", "", "JSON body")
 	var kv, hs kvFlag
 	form := fs.Bool("f", false, "send -q pairs as an urlencoded body instead of query")
@@ -1289,8 +1304,7 @@ func cmdExport(args []string, debug bool) {
 	fmt.Printf("exporting %d day(s) -> %s (format=%s, tz=%s)\n", len(days), *out, *format, *tz)
 
 	for _, d := range days {
-		q := url.Values{"date": {d}, "timezone": {*tz}}
-		_, body, err := callWithAuth(cl, "GET", "/lifelog/api/v1/events", q, nil)
+		_, body, err := fetchEventList(cl, d, *tz)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "events %s: %v\n", d, err)
 		} else if authExpired(body) {
@@ -1356,8 +1370,7 @@ func runFull(args []string, debug bool, stdout, stderr io.Writer) int {
 		ids = []string{*id}
 	case *date != "":
 		day := resolveDate(*date)
-		q := url.Values{"date": {day}, "timezone": {*tz}}
-		_, body, err := callWithAuth(cl, "GET", "/lifelog/api/v1/events", q, nil)
+		_, body, err := fetchEventList(cl, day, *tz)
 		if err != nil {
 			fmt.Fprintln(stderr, err)
 			return 1
@@ -1605,8 +1618,7 @@ func cmdTranscript(args []string, debug bool) {
 		ids = append(ids, *id)
 	case *date != "":
 		day := resolveDate(*date)
-		q := url.Values{"date": {day}, "timezone": {*tz}}
-		_, body, err := callWithAuth(cl, "GET", "/lifelog/api/v1/events", q, nil)
+		_, body, err := fetchEventList(cl, day, *tz)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
