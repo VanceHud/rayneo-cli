@@ -32,7 +32,7 @@ COPY --from=builder --chown=65532:65532 /data /data
 ENV BROKER_LISTEN=":8787"
 ENV BROKER_STATE_FILE="/data/state.json"
 
-EXPOSE 8787
+EXPOSE 8787 8443
 VOLUME ["/data"]
 
 USER 65532:65532

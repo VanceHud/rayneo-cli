@@ -555,6 +555,7 @@ type Broker struct {
 	secrets      SecretSet
 	requireHTTPS bool
 	store        *Store
+	proxy        *SelectiveProxy
 	now          func() time.Time
 	logger       *log.Logger
 }
@@ -650,59 +651,109 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if path != "/v1/token" {
+	switch path {
+	case "/v1/token":
+		if r.URL.RawQuery != "" {
+			b.logger.Printf("rejecting %s %s: status=400 reason=unexpected_query", r.Method, path)
+			writeJSON(w, http.StatusBadRequest, map[string]any{
+				"ok":    false,
+				"error": "unexpected query parameters",
+			})
+			return
+		}
+		switch r.Method {
+		case http.MethodGet:
+			if !canRead {
+				b.logger.Printf("rejecting %s %s: status=403 reason=missing_read_scope", r.Method, path)
+				writeJSON(w, http.StatusForbidden, map[string]any{
+					"ok":    false,
+					"error": "forbidden",
+				})
+				return
+			}
+			b.handleGetToken(w, r)
+		case http.MethodPost:
+			if !canWrite {
+				b.logger.Printf("rejecting %s %s: status=403 reason=missing_write_scope", r.Method, path)
+				writeJSON(w, http.StatusForbidden, map[string]any{
+					"ok":    false,
+					"error": "forbidden",
+				})
+				return
+			}
+			b.handlePostToken(w, r)
+		case http.MethodDelete:
+			if !canWrite {
+				b.logger.Printf("rejecting %s %s: status=403 reason=missing_write_scope", r.Method, path)
+				writeJSON(w, http.StatusForbidden, map[string]any{
+					"ok":    false,
+					"error": "forbidden",
+				})
+				return
+			}
+			b.handleDeleteToken(w, r)
+		default:
+			w.Header().Set("Allow", "GET, POST, DELETE")
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{
+				"ok":    false,
+				"error": "method not allowed",
+			})
+		}
+
+	case "/v1/proxy/status":
+		if r.URL.RawQuery != "" {
+			writeJSON(w, http.StatusBadRequest, map[string]any{
+				"ok":    false,
+				"error": "unexpected query parameters",
+			})
+			return
+		}
+		if r.Method != http.MethodGet {
+			w.Header().Set("Allow", http.MethodGet)
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{
+				"ok":    false,
+				"error": "method not allowed",
+			})
+			return
+		}
+		if !canRead {
+			writeJSON(w, http.StatusForbidden, map[string]any{
+				"ok":    false,
+				"error": "forbidden",
+			})
+			return
+		}
+		b.handleProxyStatus(w)
+
+	case "/v1/capture":
+		if r.URL.RawQuery != "" {
+			writeJSON(w, http.StatusBadRequest, map[string]any{
+				"ok":    false,
+				"error": "unexpected query parameters",
+			})
+			return
+		}
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", http.MethodPost)
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{
+				"ok":    false,
+				"error": "method not allowed",
+			})
+			return
+		}
+		if !canWrite {
+			writeJSON(w, http.StatusForbidden, map[string]any{
+				"ok":    false,
+				"error": "forbidden",
+			})
+			return
+		}
+		b.handleArmCapture(w, r)
+
+	default:
 		writeJSON(w, http.StatusNotFound, map[string]any{
 			"ok":    false,
 			"error": "not found",
-		})
-		return
-	}
-
-	if r.URL.RawQuery != "" {
-		b.logger.Printf("rejecting %s %s: status=400 reason=unexpected_query", r.Method, path)
-		writeJSON(w, http.StatusBadRequest, map[string]any{
-			"ok":    false,
-			"error": "unexpected query parameters",
-		})
-		return
-	}
-
-	switch r.Method {
-	case http.MethodGet:
-		if !canRead {
-			b.logger.Printf("rejecting %s %s: status=403 reason=missing_read_scope", r.Method, path)
-			writeJSON(w, http.StatusForbidden, map[string]any{
-				"ok":    false,
-				"error": "forbidden",
-			})
-			return
-		}
-		b.handleGetToken(w, r)
-	case http.MethodPost:
-		if !canWrite {
-			b.logger.Printf("rejecting %s %s: status=403 reason=missing_write_scope", r.Method, path)
-			writeJSON(w, http.StatusForbidden, map[string]any{
-				"ok":    false,
-				"error": "forbidden",
-			})
-			return
-		}
-		b.handlePostToken(w, r)
-	case http.MethodDelete:
-		if !canWrite {
-			b.logger.Printf("rejecting %s %s: status=403 reason=missing_write_scope", r.Method, path)
-			writeJSON(w, http.StatusForbidden, map[string]any{
-				"ok":    false,
-				"error": "forbidden",
-			})
-			return
-		}
-		b.handleDeleteToken(w, r)
-	default:
-		w.Header().Set("Allow", "GET, POST, DELETE")
-		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{
-			"ok":    false,
-			"error": "method not allowed",
 		})
 	}
 }
@@ -879,6 +930,68 @@ func (b *Broker) handleDeleteToken(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (b *Broker) handleProxyStatus(w http.ResponseWriter) {
+	if b.proxy == nil {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":      true,
+			"enabled": false,
+		})
+		return
+	}
+	snap := b.proxy.Status()
+	writeJSON(w, http.StatusOK, struct {
+		OK bool `json:"ok"`
+		ProxyStatusSnapshot
+	}{
+		OK:                  true,
+		ProxyStatusSnapshot: snap,
+	})
+}
+
+func (b *Broker) handleArmCapture(w http.ResponseWriter, r *http.Request) {
+	if b.proxy == nil {
+		writeJSON(w, http.StatusNotFound, map[string]any{
+			"ok":    false,
+			"error": "selective proxy is not enabled",
+		})
+		return
+	}
+	dur := defaultArmDuration
+	if r.Body != nil {
+		limited := http.MaxBytesReader(w, r.Body, maxBodyBytes)
+		defer limited.Close()
+		bodyBytes, err := io.ReadAll(limited)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{
+				"ok":    false,
+				"error": "failed to read request body",
+			})
+			return
+		}
+		if trimmed := strings.TrimSpace(string(bodyBytes)); trimmed != "" {
+			var req struct {
+				DurationSeconds int64 `json:"duration_seconds"`
+			}
+			if err := json.Unmarshal([]byte(trimmed), &req); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]any{
+					"ok":    false,
+					"error": "invalid json body",
+				})
+				return
+			}
+			if req.DurationSeconds > 0 {
+				dur = time.Duration(req.DurationSeconds) * time.Second
+			}
+		}
+	}
+	until := b.proxy.ArmCapture(dur)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":          true,
+		"mode":        b.proxy.cfg.MITMMode,
+		"armed_until": formatUTCSeconds(until),
+	})
+}
+
 func writeJSON(w http.ResponseWriter, status int, payload any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
@@ -1035,7 +1148,7 @@ func formatUTCSeconds(t time.Time) string {
 }
 
 func isAuthoritativeSource(src string) bool {
-	return src == "loon:refresh" || src == "loon:login"
+	return src == "loon:refresh" || src == "loon:login" || src == "proxy:refresh" || src == "proxy:login"
 }
 
 func hasControlChars(s string) bool {
