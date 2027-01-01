@@ -111,6 +111,8 @@ rayneo sync -clear      # Remove broker_url, broker_secret, and broker_etag from
 
 Capture a brief session against `xr-api-p.rayneo.cn` using Loon, Reqable, Proxyman, or Charles and export `capture.har` (see [`skills/rayneo-cli/references/har-capture-guide.md`](./skills/rayneo-cli/references/har-capture-guide.md) for iOS/Android steps):
 
+> **Note**: The RayNeo App is Flutter-based and its Dart HTTP client ignores the system Wi-Fi proxy. Use VPN/TUN-level capture (e.g. Loon, or Reqable Collaborative + Enhanced mode); a Wi-Fi proxy only sees telemetry traffic.
+
 ```bash
 # 1) Persistent import (clears refreshToken, sets no_refresh=true, saves to 0600 config.json)
 rayneo har ./capture.har -verify

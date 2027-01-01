@@ -111,6 +111,8 @@ rayneo sync -clear      # 清除本地保存的 Broker 配置
 
 无需部署任何服务端，在手机上使用 Loon / Reqable / Proxyman / Charles 打开雷鸟 App 刷新一次全天智记页面，导出包含 `xr-api-p.rayneo.cn` 请求的 `capture.har`（详细步骤见 [`skills/rayneo-cli/references/har-capture-guide.md`](./skills/rayneo-cli/references/har-capture-guide.md)）：
 
+> **注意**：雷鸟 App 为 Flutter 应用，其 Dart HTTP 客户端不读取系统 Wi-Fi 代理，请使用 VPN/TUN 级抓包（如 Loon，或 Reqable「协同模式 + 增强模式」）；Wi-Fi 代理只能看到埋点流量。
+
 ```bash
 # 1) 持久导入（自动清空 refreshToken 并设置 no_refresh=true，保存至 0600 权限的 config.json）
 rayneo har ./capture.har -verify

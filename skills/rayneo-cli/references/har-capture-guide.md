@@ -6,58 +6,65 @@ Using a `.har` (HTTP Archive) capture lets `rayneo` reuse your mobile App's acti
 
 ## Essential Capture Requirements
 
-Before starting any capture tool, verify these three rules:
+Before starting any capture tool, verify these four rules:
 
-1. **Target host**: `xr-api-p.rayneo.cn` (or wildcard `*.rayneo.cn`).
-2. **HTTPS MITM decryption MUST be enabled** for `xr-api-p.rayneo.cn` with the tool's root CA certificate installed and trusted on the device. Without HTTPS decryption, the `.har` only records encrypted TLS `CONNECT` tunnels and will not contain the `xtcl-access-token` header.
-3. **Export format**: Standard **HAR (`.har`)** JSON — not proprietary `.loon`, `.reqable`, or `.chls` session files.
+1. **Target host**: `xr-api-p.rayneo.cn` (or wildcard `*.rayneo.cn` / `xr-api-*.rayneo.com`).
+2. **Capture at VPN/TUN level, not through the system Wi-Fi proxy**: the RayNeo App is built with Flutter, and its one-day lifelog (全天智记) API traffic uses Dart's `dart:io` HTTP client, which ignores the iOS/Android system proxy settings. A Wi-Fi manual proxy will only show native SDK telemetry (Umeng, Bugly, Amap, etc.) and zero `xr-api-p.rayneo.cn` requests. Use a VPN/TUN-based capture tool such as Loon, Reqable **Collaborative mode + Enhanced mode**, or Stream/Proxyman VPN capture.
+3. **HTTPS MITM decryption MUST be enabled** for `xr-api-p.rayneo.cn` with the tool's root CA certificate installed and trusted on the device. Without HTTPS decryption, the `.har` only records encrypted TLS `CONNECT` tunnels and will not contain the `xtcl-access-token` header.
+4. **Export format**: Standard **HAR (`.har`)** JSON — not proprietary `.loon`, `.reqable`, or `.chls` session files.
 
 ---
 
 ## iOS Capture Steps
 
-### Option A: Reqable (Free, Recommended)
-
-1. Install **Reqable** on iOS (standalone or paired with Reqable Desktop) and complete its **Certificate Setup**:
-   - Install the configuration profile in **Settings → General → VPN & Device Management**.
-   - Enable full trust in **Settings → General → About → Certificate Trust Settings**.
-2. Configure HTTPS decryption to include `*.rayneo.cn` (`xr-api-p.rayneo.cn`).
-3. Tap **Start** in Reqable to begin recording.
-4. Open the **RayNeo App** (雷鸟 AR / RayNeo AI), go to **全天智记 (Lifelog)**, and pull down to refresh (triggers `GET /lifelog/api/v1/count` or `GET /lifelog/api/v3/events` with HTTP `200`).
-5. Return to Reqable and tap **Stop** immediately (1–5 requests are plenty).
-6. Filter by `xr-api-p.rayneo.cn`, select the captured requests (or the session), choose **Export → HAR (`.har`)**, and AirDrop / transfer `capture.har` to your computer.
-
-### Option B: Loon
+### Option A: Loon (Recommended, verified by the author)
 
 1. In **Loon → MITM**, generate and install Loon's CA certificate, then enable full trust under **Settings → General → About → Certificate Trust Settings**.
-2. Add `xr-api-p.rayneo.cn` to MITM **Hostname** and turn on **MITM**.
+2. Add `xr-api-p.rayneo.cn` (or `xr-api-*.rayneo.cn`, `xr-api-*.rayneo.com`) to MITM **Hostname** and turn on **MITM**.
 3. Enable **HTTP Catcher (抓包)** in Loon.
-4. Open the **RayNeo App → 全天智记** and pull to refresh.
+4. Open the **RayNeo App → 全天智记** and pull to refresh (triggers `GET /lifelog/api/v1/count` or `GET /lifelog/api/v3/events` with HTTP `200`).
 5. Stop **HTTP Catcher**, open the capture record, tap the share/export icon in the top-right corner, and export as **HAR (`.har`)**.
+
+### Option B: Reqable (Collaborative mode + Enhanced mode)
+
+> **Do NOT use Reqable's iOS Standalone mode for this App.** Reqable's own iOS FAQ states that Flutter applications cannot be captured in Standalone mode; the RayNeo API client is Flutter/Dart and bypasses the system proxy. You must pair with Reqable Desktop and enable **Enhanced mode** (TUN/VPN).
+
+1. Install **Reqable** on iOS and on a desktop computer on the same Wi-Fi LAN, then connect them via **Collaborative mode** (scan the QR code from the desktop app).
+2. Complete **Certificate Setup** on the phone (using the paired desktop's CA synced by Reqable):
+   - Install the configuration profile in **Settings → General → VPN & Device Management**.
+   - Enable full trust in **Settings → General → About → Certificate Trust Settings**.
+3. In the iOS app, enable **Enhanced mode** (TUN/VPN — a key icon appears next to the title), and make sure **Record mode** is **VPN** rather than **Proxy**.
+4. Ensure HTTPS decryption is enabled for `*.rayneo.cn` / `*.rayneo.com` (`xr-api-p.rayneo.cn`).
+5. Start recording on desktop, open the **RayNeo App** (雷鸟 AR / RayNeo AI), go to **全天智记 (Lifelog)**, and pull down to refresh so at least one `https://xr-api-p.rayneo.cn/lifelog/...` request completes with HTTP `200`.
+6. Stop recording immediately (1–5 requests are plenty) and return to the desktop app.
+7. Filter by `xr-api-p.rayneo.cn`, select the captured requests (or the session), choose **Export → HAR (`.har`)**, and transfer `capture.har` to the computer running `rayneo`.
 
 ### Option C: Stream or Proxyman (iOS)
 
+> Use their VPN/TUN-based on-device capture, not a system Wi-Fi proxy.
+
 1. Install and trust the MITM CA certificate in iOS Settings (both Profile installation and Certificate Trust Settings).
-2. Add `xr-api-p.rayneo.cn` to HTTPS sniffing / SSL Proxying domains.
+2. Enable VPN/TUN capture and add `xr-api-p.rayneo.cn` to HTTPS sniffing / SSL Proxying domains.
 3. Start capture → pull to refresh **全天智记** in the RayNeo App → stop capture → **Export HAR (`.har`)**.
 
 ---
 
 ## Android Capture Steps
 
-### Option A: Desktop Wi-Fi Proxy (Reqable Desktop / Charles / Proxyman)
+### Option A: Reqable (Collaborative mode + Enhanced mode)
 
-> Android 7+ apps generally ignore user-installed CA certificates unless routed or configured; using a Desktop proxy or Reqable's guided certificate flow is the most reliable non-root approach, or use a system-trusted CA on rooted devices.
+> **Do NOT use a desktop Wi-Fi proxy / manual HTTP proxy** to capture the RayNeo App: it is Flutter-based and Dart's HTTP client ignores the Android system proxy, so a Wi-Fi proxy only sees native SDK telemetry. Also note that Flutter on Android validates certificates against the **system CA store**, not user-installed CAs: a user CA is not enough — the proxy CA must be system-trusted (rooted device / Magisk module, or use Reqable's guided certificate flow).
 
-1. Start **Reqable**, **Charles**, or **Proxyman** on your computer on the same Wi-Fi network as your phone.
-2. Enable **SSL Proxying / HTTPS Decryption** for `xr-api-p.rayneo.cn:443` (`*.rayneo.cn`), and install/trust the proxy CA certificate on the device if supported by your ROM/App version.
-3. Point your phone's Wi-Fi Manual Proxy to your computer's LAN IP and proxy port.
+1. Start **Reqable** on desktop and connect the Android **Reqable** app via **Collaborative mode** (or use Reqable's on-device VPN capture).
+2. Enable **Enhanced mode** (TUN/VPN) and make sure traffic is recorded in **VPN** mode rather than **Proxy** mode.
+3. Complete CA installation on the phone; for Flutter/Dart traffic the CA must be in the system trust store (see note above).
 4. Open the **RayNeo App → 全天智记** and pull to refresh so at least one `https://xr-api-p.rayneo.cn/lifelog/...` request completes with HTTP `200`.
-5. Remove the Wi-Fi proxy on your phone, then on desktop right-click the `xr-api-p.rayneo.cn` host/session and choose **Export Session → HTTP Archive (`.har`)**.
+5. Stop capture, filter by `xr-api-p.rayneo.cn`, then export the requests/session as **HAR (`.har`)** and copy `capture.har` to your computer.
 
-### Option B: On-Device Reqable / HttpCanary
+### Option B: On-Device VPN Capture (Reqable / HttpCanary)
 
-1. Install **Reqable** or **HttpCanary** on Android and configure its VPN capture + CA certificate.
+1. Install **Reqable** or **HttpCanary** on Android, enable its **VPN capture** (not a Wi-Fi proxy), and configure the CA certificate.
+   - For this Flutter App, the CA must be system-trusted (root/Magisk); a user-installed CA will fail TLS verification.
 2. Filter target app to the **RayNeo App** (or domain `xr-api-p.rayneo.cn`).
 3. Start capture → refresh **全天智记** in the RayNeo App → stop capture.
 4. Export the session as **`.har`** and copy `capture.har` to your computer.

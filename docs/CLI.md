@@ -50,6 +50,8 @@ rayneo sync -clear      # 清除 config.json 中的 broker_url / broker_secret /
 
 无需部署 Broker 时，可直接从抓包工具（Loon / Reqable / Proxyman / Charles 等导出的 `.har`，详见 [抓包指南](../skills/rayneo-cli/references/har-capture-guide.md)）提取当前活跃的 `xtcl-access-token`：
 
+> **注意**：雷鸟 App 为 Flutter 应用，其 Dart HTTP 客户端不读取系统 Wi-Fi 代理，请使用 VPN/TUN 级抓包（如 Loon，或 Reqable「协同模式 + 增强模式」）；Wi-Fi 代理只能看到埋点流量。
+
 ```bash
 # 1) 持久导入 HAR 中的 token（自动清空 refreshToken 并开启 no_refresh，绝不触发续期）
 rayneo har ./capture.har -verify
